@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="彩票选号器">
+<meta name="theme-color" content="#1a1d2e">
+<title>双色球 & 大乐透 选号器</title>
+<style>
+/* ===== Reset & Base ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+body {
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  background: #1a1d2e;
+  color: #fff;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  padding: 0 8px 40px;
+}
+.app-container { width: 100%; max-width: 430px; }
+
+/* ===== Header ===== */
+.app-header { text-align: center; padding: 20px 0 12px; }
+.app-header h1 {
+  font-size: 22px; font-weight: 700; letter-spacing: 1px;
+  background: linear-gradient(135deg, #f1c40f, #e67e22);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+}
+
+/* ===== Mode Tabs ===== */
+.mode-tabs { display: flex; background: #252840; border-radius: 12px; padding: 4px; margin-bottom: 14px; gap: 4px; }
+.mode-tab {
+  flex: 1; padding: 10px 0; text-align: center; font-size: 16px; font-weight: 600;
+  border-radius: 10px; cursor: pointer; transition: all 200ms ease; color: #a0a5b8;
+  border: none; background: transparent;
+}
+.mode-tab.active { background: linear-gradient(135deg, #f39c12, #e67e22); color: #fff; box-shadow: 0 2px 8px rgba(243,156,18,0.3); }
+
+/* ===== Action Buttons ===== */
+.action-bar { display: flex; gap: 10px; margin-bottom: 14px; }
+.btn {
+  flex: 1; padding: 12px 0; border-radius: 10px; font-size: 16px; font-weight: 600;
+  border: none; cursor: pointer; transition: all 150ms ease;
+}
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: linear-gradient(135deg, #f39c12, #e67e22); color: #fff; box-shadow: 0 4px 12px rgba(243,156,18,0.3); }
+.btn-secondary { background: #3a3f55; color: #a0a5b8; }
+.btn:disabled { opacity: 0.5; pointer-events: none; }
+
+/* ===== Lottery Drum (Ball Pool) ===== */
+.drum-container {
+  position: relative;
+  background: #1a1d2e;
+  border-radius: 24px;
+  padding: 3px;
+  margin-bottom: 8px;
+}
+.drum-frame {
+  background: linear-gradient(180deg, #2a2d42 0%, #1e2235 100%);
+  border-radius: 22px;
+  padding: 10px 6px 6px;
+  box-shadow:
+    inset 0 8px 30px rgba(0,0,0,0.6),
+    0 4px 16px rgba(0,0,0,0.4);
+  position: relative;
+  overflow: hidden;
+}
+/* Glass reflection */
+.drum-frame::before {
+  content: '';
+  position: absolute; top: 0; left: 10%; right: 10%; height: 50%;
+  background: linear-gradient(180deg, rgba(255,255,255,0.05) 0%, transparent 100%);
+  border-radius: 0 0 50% 50%;
+  pointer-events: none; z-index: 5;
+}
+.drum-label {
+  text-align: center; font-size: 11px; color: #6a6e85; margin-bottom: 8px;
+  letter-spacing: 2px; text-transform: uppercase;
+}
+.drum-balls {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 5px;
+  padding: 4px;
+  position: relative; z-index: 1;
+}
+
+/* ===== Pool Ball ===== */
+.pool-ball {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: #fff;
+  cursor: pointer; position: relative;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.pool-ball:active { transform: scale(0.88); }
+.pool-ball.red {
+  background: radial-gradient(circle at 35% 30%, #ff6b6b, #c0392b);
+  box-shadow: 0 2px 5px rgba(0,0,0,0.3), inset 0 -1px 2px rgba(0,0,0,0.2);
+}
+.pool-ball.blue {
+  background: radial-gradient(circle at 35% 30%, #5dade2, #2471a3);
+  box-shadow: 0 2px 5px rgba(0,0,0,0.3), inset 0 -1px 2px rgba(0,0,0,0.2);
+}
+.pool-ball.unselected {
+  background: #3a3f58;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.25);
+  color: #999;
+}
+.pool-ball.unselected.disabled { opacity: 0.3; cursor: not-allowed; }
+.pool-ball.selected {
+  transform: scale(1.15); z-index: 2;
+}
+.pool-ball.red.selected { box-shadow: 0 0 12px rgba(255,107,107,0.8); }
+.pool-ball.blue.selected { box-shadow: 0 0 12px rgba(52,152,219,0.8); }
+.pool-ball.flash {
+  animation: poolFlash 180ms ease-out;
+}
+@keyframes poolFlash {
+  0% { transform: scale(1.3); box-shadow: 0 0 20px rgba(241,196,15,1); }
+  100% { transform: scale(1); box-shadow: 0 0 0 rgba(241,196,15,0); }
+}
+
+/* ===== Drop Chute ===== */
+.chute {
+  display: flex; justify-content: center; gap: 6px; padding: 4px 0 2px;
+  position: relative; z-index: 3;
+}
+.chute-dot {
+  width: 6px; height: 6px; border-radius: 50%; background: #3a3f58;
+  animation: chutePulse 800ms ease-in-out infinite alternate;
+}
+.chute-dot:nth-child(2) { animation-delay: 200ms; }
+.chute-dot:nth-child(3) { animation-delay: 400ms; }
+@keyframes chutePulse {
+  from { background: #3a3f58; }
+  to { background: #f1c40f; }
+}
+
+/* ===== Result / Drop Zone ===== */
+.result-zone {
+  background: #252840;
+  border-radius: 16px;
+  padding: 14px;
+  margin-bottom: 12px;
+  text-align: center;
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  position: relative;
+}
+.result-placeholder { color: #555; font-size: 13px; }
+.result-balls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }
+.result-ball {
+  width: 48px; height: 48px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 17px; font-weight: 700; color: #fff;
+}
+.result-ball.red {
+  background: radial-gradient(circle at 35% 30%, #ff6b6b, #c0392b);
+  box-shadow: 0 4px 10px rgba(231,76,60,0.5);
+}
+.result-ball.blue {
+  background: radial-gradient(circle at 35% 30%, #5dade2, #2471a3);
+  box-shadow: 0 4px 10px rgba(52,152,219,0.5);
+}
+.result-ball.drop-in {
+  animation: dropBounce 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+@keyframes dropBounce {
+  0% { transform: translateY(-80px) scale(0.3); opacity: 0; }
+  50% { transform: translateY(6px) scale(1.1); opacity: 1; }
+  70% { transform: translateY(-3px) scale(0.95); }
+  85% { transform: translateY(2px) scale(1.02); }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+.result-divider { width: 3px; height: 3px; border-radius: 50%; background: #555; margin: 0 1px; }
+.result-hint { font-size: 11px; margin-top: 2px; }
+
+/* ===== History ===== */
+.history-section { background: #252840; border-radius: 16px; padding: 16px; }
+.history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.history-title { font-size: 15px; font-weight: 600; }
+.history-count { font-size: 12px; color: #a0a5b8; }
+.history-clear { font-size: 12px; color: #e74c3c; background: none; border: 1px solid #e74c3c; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.history-list { display: flex; flex-direction: column; gap: 8px; }
+.history-item {
+  background: #1e2137; border-radius: 10px; padding: 10px 12px;
+  animation: slideIn 300ms ease-out;
+}
+@keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+.history-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.history-item-index { font-size: 11px; color: #f1c40f; font-weight: 600; }
+.history-item-time { font-size: 10px; color: #a0a5b8; }
+.history-item-delete { font-size: 11px; color: #e74c3c; background: none; border: none; cursor: pointer; padding: 2px 6px; }
+.history-balls { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.history-ball {
+  width: 28px; height: 28px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: #fff;
+}
+.history-ball.red { background: radial-gradient(circle at 35% 30%, #ff6b6b, #c0392b); box-shadow: 0 2px 4px rgba(231,76,60,0.3); }
+.history-ball.blue { background: radial-gradient(circle at 35% 30%, #5dade2, #2471a3); box-shadow: 0 2px 4px rgba(52,152,219,0.3); }
+.history-empty { text-align: center; color: #555; font-size: 14px; padding: 20px 0; }
+
+/* ===== Shake ===== */
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.shake { animation: shake 300ms ease-in-out; }
+
+/* ===== Drum rattle during roll ===== */
+.drum-frame.rattling {
+  animation: rattle 80ms linear infinite;
+}
+@keyframes rattle {
+  0% { transform: translate(0,0); }
+  25% { transform: translate(1px,-1px); }
+  50% { transform: translate(-1px,1px); }
+  75% { transform: translate(-1px,-1px); }
+  100% { transform: translate(1px,1px); }
+}
+</style>
+</head>
+<body>
+
+<div class="app-container">
+
+  <header class="app-header"><h1>彩票选号器</h1></header>
+
+  <!-- Mode Tabs -->
+  <div class="mode-tabs" id="modeTabs">
+    <button class="mode-tab active" data-mode="double">双色球</button>
+    <button class="mode-tab" data-mode="loto">大乐透</button>
+  </div>
+
+  <!-- Action Buttons -->
+  <div class="action-bar">
+    <button class="btn btn-primary" id="btnRandom">机选一注</button>
+    <button class="btn btn-secondary" id="btnClear">清空选择</button>
+  </div>
+
+  <!-- Lottery Drum -->
+  <div class="drum-container">
+    <div class="drum-frame" id="drumFrame">
+      <div class="drum-label">◈ 球 池 ◈</div>
+      <div class="drum-balls" id="drumBalls"></div>
+    </div>
+    <div class="chute" id="chute">
+      <span class="chute-dot"></span><span class="chute-dot"></span><span class="chute-dot"></span>
+    </div>
+  </div>
+
+  <!-- Result / Drop Zone -->
+  <div class="result-zone" id="resultZone">
+    <span class="result-placeholder">点击球池选号 或 点击「机选一注」</span>
+  </div>
+
+  <!-- History -->
+  <div class="history-section">
+    <div class="history-header">
+      <span class="history-title">历史记录</span>
+      <span class="history-count" id="historyCount">0/20</span>
+    </div>
+    <div class="history-list" id="historyList">
+      <div class="history-empty">暂无记录</div>
+    </div>
+    <div style="text-align:center; margin-top:12px;" id="clearAllContainer" hidden>
+      <button class="history-clear" id="btnClearAll">清空全部历史</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ===== State ===== */
+let currentMode = 'double';
+let selectedReds = [];
+let selectedBlues = [];
+let isAnimating = false;
+
+/* ===== Mode Config ===== */
+const MODES = {
+  double: {
+    name:'双色球', redCount:33, blueCount:16, redMax:6, blueMax:1, storageKey:'lottery_double',
+    redLabel:'红球', blueLabel:'蓝球'
+  },
+  loto: {
+    name:'大乐透', redCount:35, blueCount:12, redMax:5, blueMax:2, storageKey:'lottery_loto',
+    redLabel:'前区', blueLabel:'后区'
+  }
+};
+
+/* ===== Storage ===== */
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(MODES[currentMode].storageKey)) || []; }
+  catch(e) { return []; }
+}
+function saveHistory(r) { localStorage.setItem(MODES[currentMode].storageKey, JSON.stringify(r)); }
+
+/* ===== Render Pool ===== */
+function renderPool() {
+  const cfg = MODES[currentMode];
+  const container = document.getElementById('drumBalls');
+  const redFull = selectedReds.length >= cfg.redMax;
+  const blueFull = selectedBlues.length >= cfg.blueMax;
+
+  let html = '';
+  for (let i = 1; i <= cfg.redCount; i++) {
+    const sel = selectedReds.includes(i);
+    const dis = !sel && redFull;
+    let cls = 'pool-ball red';
+    if (sel) cls += ' selected';
+    else { cls += ' unselected'; if (dis) cls += ' disabled'; }
+    html += `<div class="${cls}" data-ball="red" data-num="${i}">${String(i).padStart(2,'0')}</div>`;
+  }
+  // Short separator
+  html += '<div style="width:100%;height:1px;margin:6px 0;background:#2e3145;"></div>';
+  for (let i = 1; i <= cfg.blueCount; i++) {
+    const sel = selectedBlues.includes(i);
+    const dis = !sel && blueFull;
+    let cls = 'pool-ball blue';
+    if (sel) cls += ' selected';
+    else { cls += ' unselected'; if (dis) cls += ' disabled'; }
+    html += `<div class="${cls}" data-ball="blue" data-num="${i}">${String(i).padStart(2,'0')}</div>`;
+  }
+  container.innerHTML = html;
+}
+
+/* ===== Render Result ===== */
+function renderResult() {
+  const cfg = MODES[currentMode];
+  const zone = document.getElementById('resultZone');
+  const total = selectedReds.length + selectedBlues.length;
+  if (total === 0) {
+    zone.innerHTML = '<span class="result-placeholder">点击球池选号 或 点击「机选一注」</span>';
+    return;
+  }
+  const sortedReds = [...selectedReds].sort((a,b)=>a-b);
+  const sortedBlues = [...selectedBlues].sort((a,b)=>a-b);
+  let ballsHTML = '';
+  sortedReds.forEach(n => { ballsHTML += `<div class="result-ball red">${String(n).padStart(2,'0')}</div>`; });
+  if (sortedReds.length && sortedBlues.length) ballsHTML += '<span class="result-divider"></span>';
+  sortedBlues.forEach(n => { ballsHTML += `<div class="result-ball blue">${String(n).padStart(2,'0')}</div>`; });
+  const remaining = cfg.redMax + cfg.blueMax - total;
+  let hint = remaining > 0
+    ? `<div class="result-hint" style="color:#a0a5b8;">还需 ${remaining} 个</div>`
+    : `<div class="result-hint" style="color:#2ecc71;">✓ 已选满，已保存</div>`;
+  zone.innerHTML = `<div class="result-balls">${ballsHTML}</div>${hint}`;
+}
+
+/* ===== Render History ===== */
+function renderHistory() {
+  const records = loadHistory();
+  const list = document.getElementById('historyList');
+  document.getElementById('historyCount').textContent = `${records.length}/20`;
+  document.getElementById('clearAllContainer').hidden = records.length === 0;
+  if (records.length === 0) { list.innerHTML = '<div class="history-empty">暂无记录</div>'; return; }
+  let html = '';
+  records.forEach((rec, idx) => {
+    const rk = currentMode==='double'?'reds':'fronts';
+    const bk = currentMode==='double'?'blues':'backs';
+    const reds = rec[rk]||[], blues = rec[bk]||[];
+    let bHTML = '';
+    reds.forEach(n => { bHTML += `<div class="history-ball red">${String(n).padStart(2,'0')}</div>`; });
+    blues.forEach(n => { bHTML += `<div class="history-ball blue">${String(n).padStart(2,'0')}</div>`; });
+    html += `<div class="history-item">
+      <div class="history-item-header">
+        <span class="history-item-index">#${records.length-idx}</span>
+        <span class="history-item-time">${rec.time}</span>
+        <button class="history-item-delete" data-delete="${rec.id}">删除</button>
+      </div>
+      <div class="history-balls">${bHTML}</div>
+    </div>`;
+  });
+  list.innerHTML = html;
+}
+
+/* ===== Save ===== */
+function saveSelection() {
+  const cfg = MODES[currentMode];
+  if (selectedReds.length !== cfg.redMax || selectedBlues.length !== cfg.blueMax) return;
+  const now = new Date();
+  const rec = {
+    id: String(now.getTime()),
+    time: `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`
+  };
+  if (currentMode === 'double') {
+    rec.reds = [...selectedReds].sort((a,b)=>a-b);
+    rec.blues = [...selectedBlues].sort((a,b)=>a-b);
+  } else {
+    rec.fronts = [...selectedReds].sort((a,b)=>a-b);
+    rec.backs = [...selectedBlues].sort((a,b)=>a-b);
+  }
+  let records = loadHistory();
+  records.unshift(rec);
+  if (records.length > 20) records = records.slice(0,20);
+  saveHistory(records);
+}
+
+/* ===== Random Pick ===== */
+function randomPick(pool, count, exclude) {
+  const available = pool.filter(n => !exclude.includes(n));
+  for (let i = available.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [available[i], available[j]] = [available[j], available[i]];
+  }
+  return available.slice(0, count);
+}
+
+/* ===== Animated Random ===== */
+function animateDraw(redTargets, blueTargets, callback) {
+  const btn = document.getElementById('btnRandom');
+  const drum = document.getElementById('drumFrame');
+  const chute = document.getElementById('chute');
+  const zone = document.getElementById('resultZone');
+
+  isAnimating = true;
+  btn.disabled = true;
+
+  // Phase 1: Drum rattles + balls flash (~1200ms)
+  zone.innerHTML = '<span style="color:#f1c40f;font-size:13px;animation:pulse 300ms ease-in-out infinite alternate;">摇号中...</span>';
+  chute.style.opacity = '1';
+  drum.classList.add('rattling');
+
+  let flashCount = 0;
+  const maxFlash = 16;
+  const flashInterval = setInterval(() => {
+    const allBalls = document.querySelectorAll('#drumBalls .pool-ball');
+    // Flash 6-10 random balls
+    const count = 6 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < count; i++) {
+      const idx = Math.floor(Math.random() * allBalls.length);
+      const b = allBalls[idx];
+      b.classList.add('flash');
+      setTimeout(() => b.classList.remove('flash'), 180);
+    }
+    flashCount++;
+    if (flashCount >= maxFlash) {
+      clearInterval(flashInterval);
+      drum.classList.remove('rattling');
+      // Remove all flash classes
+      document.querySelectorAll('#drumBalls .pool-ball.flash').forEach(b => b.classList.remove('flash'));
+      // Phase 2: Drop balls one by one
+      dropBalls(redTargets, blueTargets, callback);
+    }
+  }, 75);
+}
+
+function dropBalls(reds, blues, callback) {
+  const zone = document.getElementById('resultZone');
+  const chute = document.getElementById('chute');
+  const allTargets = [
+    ...reds.sort((a,b)=>a-b).map(n => ({ num:n, type:'red' })),
+    ...blues.sort((a,b)=>a-b).map(n => ({ num:n, type:'blue' }))
+  ];
+
+  // Prepare result container
+  zone.innerHTML = '<div class="result-balls" id="dropContainer"></div>';
+  const container = document.getElementById('dropContainer');
+  let idx = 0;
+
+  function dropNext() {
+    if (idx >= allTargets.length) {
+      chute.style.opacity = '0.3';
+      // Add saved hint
+      const hint = document.createElement('div');
+      hint.className = 'result-hint';
+      hint.style.cssText = 'color:#2ecc71;font-size:11px;margin-top:4px;';
+      hint.textContent = '✓ 已保存';
+      zone.appendChild(hint);
+
+      document.getElementById('btnRandom').disabled = false;
+      isAnimating = false;
+      if (callback) callback();
+      return;
+    }
+
+    const t = allTargets[idx];
+    const ball = document.createElement('div');
+    ball.className = `result-ball ${t.type} drop-in`;
+    ball.textContent = String(t.num).padStart(2, '0');
+
+    // Add spacer between reds and blues
+    if (idx === reds.length && reds.length > 0 && blues.length > 0) {
+      const div = document.createElement('span');
+      div.className = 'result-divider';
+      container.appendChild(div);
+    }
+
+    container.appendChild(ball);
+    idx++;
+    setTimeout(dropNext, 180);
+  }
+
+  dropNext();
+}
+
+document.getElementById('btnRandom').addEventListener('click', function() {
+  if (isAnimating) return;
+  const cfg = MODES[currentMode];
+
+  // Clear existing and generate fresh
+  selectedReds = [];
+  selectedBlues = [];
+  renderPool();
+
+  const redPool = [], bluePool = [];
+  for (let i = 1; i <= cfg.redCount; i++) redPool.push(i);
+  for (let i = 1; i <= cfg.blueCount; i++) bluePool.push(i);
+
+  const redTargets = randomPick(redPool, cfg.redMax, []);
+  const blueTargets = randomPick(bluePool, cfg.blueMax, []);
+
+  animateDraw(redTargets, blueTargets, () => {
+    selectedReds = [...redTargets];
+    selectedBlues = [...blueTargets];
+    renderPool();
+    saveSelection();
+    renderHistory();
+  });
+});
+
+/* ===== Manual Ball Click ===== */
+document.getElementById('drumBalls').addEventListener('click', function(e) {
+  if (isAnimating) return;
+  const ball = e.target.closest('[data-ball]');
+  if (!ball) return;
+  const type = ball.dataset.ball;
+  const num = parseInt(ball.dataset.num);
+  const cfg = MODES[currentMode];
+
+  if (type === 'red') {
+    const idx = selectedReds.indexOf(num);
+    if (idx >= 0) { selectedReds.splice(idx, 1); }
+    else if (selectedReds.length < cfg.redMax) { selectedReds.push(num); }
+    else {
+      document.getElementById('drumFrame').classList.add('shake');
+      setTimeout(() => document.getElementById('drumFrame').classList.remove('shake'), 300);
+      return;
+    }
+  } else {
+    const idx = selectedBlues.indexOf(num);
+    if (idx >= 0) { selectedBlues.splice(idx, 1); }
+    else if (selectedBlues.length < cfg.blueMax) { selectedBlues.push(num); }
+    else {
+      document.getElementById('drumFrame').classList.add('shake');
+      setTimeout(() => document.getElementById('drumFrame').classList.remove('shake'), 300);
+      return;
+    }
+  }
+  renderPool();
+  renderResult();
+  if (selectedReds.length === cfg.redMax && selectedBlues.length === cfg.blueMax) {
+    saveSelection();
+    renderHistory();
+  }
+});
+
+/* ===== Clear ===== */
+document.getElementById('btnClear').addEventListener('click', function() {
+  if (isAnimating) return;
+  selectedReds = [];
+  selectedBlues = [];
+  renderPool();
+  renderResult();
+});
+
+/* ===== Mode Switch ===== */
+document.getElementById('modeTabs').addEventListener('click', function(e) {
+  const tab = e.target.closest('.mode-tab');
+  if (!tab || tab.dataset.mode === currentMode) return;
+  currentMode = tab.dataset.mode;
+  selectedReds = []; selectedBlues = [];
+  document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+  tab.classList.add('active');
+  renderPool();
+  renderResult();
+  renderHistory();
+});
+
+/* ===== History Operations ===== */
+document.getElementById('historyList').addEventListener('click', function(e) {
+  const del = e.target.closest('[data-delete]');
+  if (!del) return;
+  let records = loadHistory();
+  records = records.filter(r => r.id !== del.dataset.delete);
+  saveHistory(records);
+  renderHistory();
+});
+document.getElementById('btnClearAll').addEventListener('click', function() {
+  if (!confirm('确定要清空全部历史记录吗？')) return;
+  saveHistory([]);
+  renderHistory();
+});
+
+/* ===== Init ===== */
+renderPool();
+renderResult();
+renderHistory();
+
+/* ===== Pulse keyframe (injected via JS for simplicity) ===== */
+const pulseStyle = document.createElement('style');
+pulseStyle.textContent = '@keyframes pulse { from { opacity: 0.5; } to { opacity: 1; } }';
+document.head.appendChild(pulseStyle);
+</script>
+</body>
+</html>
